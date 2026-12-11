@@ -8,6 +8,7 @@ export default function Header() {
     <header className="bg-navy-900 border-b border-white/10 px-4 py-3 sticky top-0 z-30">
       <div className="max-w-7xl mx-auto">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          {/* Left: HASTAVAK logo + name */}
           <div className="flex items-center gap-3">
             {!logoFailed ? (
               <img
@@ -26,11 +27,12 @@ export default function Header() {
                 hastavāk
               </div>
               <div className="text-[10px] text-saffron-400 font-medium tracking-wider">
-                Science Fair 2026
+                हस्तवाक्
               </div>
             </div>
           </div>
 
+          {/* Right: Navigation */}
           <div className="flex flex-wrap items-center gap-2 md:gap-4">
             <Link
               to="/"
