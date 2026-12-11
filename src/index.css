@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+@theme {
+  --color-navy-900: #0b1120;
+  --color-navy-800: #121933;
+  --color-navy-700: #1e2a47;
+  --color-saffron-500: #f59e0b;
+  --color-saffron-400: #fb923c;
+  --color-white: #ffffff;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, "sans-serif";
+}
+
+@layer base {
+  html {
+    touch-action: manipulation;
+  }
+
+  body {
+    @apply bg-navy-900 text-white antialiased selection:bg-saffron-500 selection:text-white;
+    font-feature-settings: "rlig" 1, "calt" 1;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  button, input, select, textarea {
+    font-family: inherit;
+  }
+
+  :focus-visible {
+    @apply outline-none ring-2 ring-saffron-500 ring-offset-2 ring-offset-navy-900 rounded;
+  }
+}
+
+@layer components {
+  .glass-panel {
+    @apply bg-white/5 backdrop-blur-md border border-white/10 rounded-2xl shadow-lg;
+  }
+
+  .navy-panel {
+    @apply bg-navy-800 border border-white/10 rounded-2xl shadow-lg;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-saffron-500 text-white font-semibold text-sm shadow-lg shadow-saffron-500/20 transition-all hover:scale-[1.02] hover:shadow-saffron-500/35 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none;
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white/90 text-sm transition-all hover:bg-white/10 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none;
+  }
+
+  .status-dot {
+    @apply inline-block w-2.5 h-2.5 rounded-full animate-pulse;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+}

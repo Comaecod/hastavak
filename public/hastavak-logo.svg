@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="hg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f59e0b" />
+      <stop offset="100%" stop-color="#fb923c" />
+    </linearGradient>
+  </defs>
+  <!-- Hand outline (open palm) -->
+  <path fill="none" stroke="url(#hg)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" d="M34 98 L34 56 Q34 30 52 30 L52 18 Q66 18 66 42 L66 82 Q66 106 44 106 L34 98 Z" />
+  <!-- Fingers -->
+  <path fill="none" stroke="url(#hg)" stroke-width="4" stroke-linecap="round" d="M42 30 L42 14" />
+  <path fill="none" stroke="url(#hg)" stroke-width="4" stroke-linecap="round" d="M50 30 L50 12" />
+  <path fill="none" stroke="url(#hg)" stroke-width="4" stroke-linecap="round" d="M58 36 L58 16" />
+  <path fill="none" stroke="url(#hg)" stroke-width="4" stroke-linecap="round" d="M66 42 L66 20" />
+  <!-- Text/sound waves from hand -->
+  <path fill="none" stroke="#f59e0b" stroke-width="2.5" opacity="0.8" d="M82 70 Q92 62 102 70" />
+  <path fill="none" stroke="#f59e0b" stroke-width="2.5" opacity="0.6" d="M84 84 Q96 74 108 84" />
+  <path fill="none" stroke="#f59e0b" stroke-width="2.5" opacity="0.4" d="M86 96 Q100 88 114 96" />
+  <circle cx="74" cy="52" r="3" fill="#f59e0b" />
+</svg>
