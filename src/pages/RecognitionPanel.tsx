@@ -1,52 +1,65 @@
-import { useState, useRef, useCallback, useEffect } from "react";
+/**
+ * HASTAVAK - Recognition Page
+ * ============================================================================
+ * Main recognition interface. Detects ISL gestures from the webcam and
+ * converts them into English sentences using a local Ollama LLM.
+ *
+ * Flow:
+ *   1. Camera captures video frames (useCamera hook)
+ *   2. MediaPipe detects hand landmarks
+ *   3. Gesture matcher compares landmarks against trained samples (useGestureDetection hook)
+ *   4. User clicks "Convert to Sentence" to send recognized signs to Ollama
+ *   5. Ollama returns a grammatically correct English sentence
+ */
+
+import React, { useState, useRef, useCallback, useEffect } from "react";
 import { ollamaClient } from "../services/ollama";
 import { trainingService } from "../services/training";
-import {
-  matchGesture,
-  getAllGestureDistances,
-  matchGestureByFingers,
-} from "../services/matcher";
+import { config } from "../config/config";
 import type { DetectedHand } from "../types";
 import OutputPanel from "../components/OutputPanel";
 import DebugPanel from "../components/DebugPanel";
+import { useGestureDetection } from "../hooks/useGestureDetection";
 
-const DEDUPE_MS = 800;
-const FLUSH_PAUSE_MS = 1800;
+const DEDUPE_MS = config.DEDUPE_MS; // Min ms between repeated same-sign detections
 
 interface RecognitionPanelProps {
   hands: DetectedHand[];
   isActive: boolean;
   error: string | null;
+  showDebug: boolean;
+  setShowDebug: React.Dispatch<React.SetStateAction<boolean>>;
 }
 
 export default function RecognitionPanel({
   hands,
   isActive,
   error,
+  showDebug,
+  setShowDebug,
 }: RecognitionPanelProps) {
+  // ── State ──
   const [sentence, setSentence] = useState("");
   const [rawSigns, setRawSigns] = useState<string[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
-  const [recognizedGesture, setRecognizedGesture] = useState<{
-    name: string | null;
-    confidence: number;
-    minDist: number;
-    allDistances: Array<{ gestureName: string; confidence: number; minDist: number }>;
-    fingerConfidence: number;
-    fingerGesture: string | null;
-  }>({ name: null, confidence: 0, minDist: 0, allDistances: [], fingerConfidence: 0, fingerGesture: null });
 
   const rafRef = useRef<number | null>(null);
   const lastDetectRef = useRef(0);
   const bufferRef = useRef<string[]>([]);
 
+  // ── Gesture detection (shared hook handles all detection logic) ──
+  const recognizedGesture = useGestureDetection({ hands, isActive });
+
+  // ── Convert recognized signs to a sentence via Ollama ──
   const processSigns = useCallback(async (signs: string[]) => {
     setRawSigns(signs);
     const joined = signs.join(" ");
+
     if (trainingService.getAllSamples().length === 0) {
       setSentence("No gestures trained yet. Go to Train Gestures.");
       return;
     }
+
     setIsGenerating(true);
     try {
       const s = await ollamaClient.generateSentence(signs);
@@ -63,90 +76,48 @@ export default function RecognitionPanel({
     setRawSigns([]);
     bufferRef.current = [];
     lastDetectRef.current = 0;
-    setRecognizedGesture({ name: null, confidence: 0, minDist: 0, allDistances: [], fingerConfidence: 0, fingerGesture: null });
   }, []);
 
-  const loop = useCallback(
-    (now: number) => {
-      if (!isActive) return;
-      let detectedSign: string | null = null;
-      if (hands.length > 0) {
-        const samples = trainingService.getAllSamples();
+  const handleConvert = () => {
+    if (rawSigns.length === 0) return;
+    processSigns(rawSigns);
+  };
 
-        // Try finger-state matching first (more reliable for clear handshapes)
-        let fingerMatch: { gestureName: string; confidence: number } | null = null;
-        for (const hand of hands) {
-          const fm = matchGestureByFingers(hand, samples);
-          if (fm && (!fingerMatch || fm.confidence > fingerMatch.confidence)) {
-            fingerMatch = fm;
-          }
-        }
+  // ── Detection loop: collect detected signs into buffer ──
+  // The shared hook (useGestureDetection) handles the actual detection.
+  // This loop only buffers confirmed signs into rawSigns for later sentence conversion.
+  useEffect(() => {
+    if (!isActive) return;
 
-        // Fall back to landmark distance matching
-        let landmarkMatch: { gestureName: string; confidence: number; minDist: number } | null = null;
-        for (const hand of hands) {
-          const lm = matchGesture(hand, samples);
-          if (lm && (!landmarkMatch || lm.confidence > landmarkMatch.confidence)) {
-            landmarkMatch = lm;
-          }
-        }
+    const loop = (now: number) => {
+      if (isGenerating) return;
+      // Use the hook's detected gesture to buffer signs
+      const gestureName = recognizedGesture.name;
 
-        // Prefer finger match if confident (>50%), otherwise use landmark match
-        const useFinger = fingerMatch && fingerMatch.confidence >= 0.5;
-        const best = useFinger ? fingerMatch : landmarkMatch;
-
-        if (best) {
-          detectedSign = best.gestureName;
-        }
-
-        const allDists = getAllGestureDistances(hands[0], samples);
-        const finalConfidence = useFinger ? fingerMatch?.confidence ?? 0 : landmarkMatch?.confidence ?? 0;
-        const finalName = useFinger ? fingerMatch?.gestureName ?? null : landmarkMatch?.gestureName ?? null;
-        const finalMinDist = useFinger ? landmarkMatch?.minDist ?? 0 : landmarkMatch?.minDist ?? 0;
-        setRecognizedGesture({
-          name: finalName,
-          confidence: finalConfidence,
-          minDist: finalMinDist,
-          allDistances: allDists,
-          fingerConfidence: fingerMatch?.confidence ?? 0,
-          fingerGesture: fingerMatch?.gestureName ?? null,
-        });
-      } else {
-        setRecognizedGesture({ name: null, confidence: 0, minDist: 0, allDistances: [], fingerConfidence: 0, fingerGesture: null });
-      }
-
-      const buf = bufferRef.current;
-      if (detectedSign) {
+      if (gestureName) {
+        const buf = bufferRef.current;
         const last = buf[buf.length - 1];
-        if (last !== detectedSign && now - lastDetectRef.current >= DEDUPE_MS) {
-          buf.push(detectedSign);
+        if (
+          last !== gestureName &&
+          now - lastDetectRef.current >= DEDUPE_MS
+        ) {
+          buf.push(gestureName);
           lastDetectRef.current = now;
           setRawSigns([...buf]);
         }
       }
 
-      // Flush after pause
-      if (buf.length > 0 && now - lastDetectRef.current >= FLUSH_PAUSE_MS) {
-        const snapshot = [...buf];
-        bufferRef.current = [];
-        lastDetectRef.current = 0;
-        setRawSigns([]);
-        processSigns(snapshot);
-      }
-
       rafRef.current = requestAnimationFrame(loop);
-    },
-    [isActive, hands, processSigns]
-  );
-
-  useEffect(() => {
-    if (isActive) {
-      rafRef.current = requestAnimationFrame(loop);
-    }
-    return () => {
-      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     };
-  }, [isActive, loop]);
+
+    rafRef.current = requestAnimationFrame(loop);
+
+    return () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+      }
+    };
+  }, [isActive, recognizedGesture.name, isGenerating]);
 
   return (
     <div className="flex flex-col h-full gap-4">
@@ -154,6 +125,22 @@ export default function RecognitionPanel({
         <h2 className="text-sm md:text-base font-semibold text-saffron-400 uppercase tracking-wider">
           Recognition
         </h2>
+        {recognizedGesture.name && recognizedGesture.confidence >= config.CONFIDENCE_THRESHOLD && (
+          <span className="text-xs font-medium text-white bg-white/10 px-2 py-1 rounded-md border border-white/20">
+            {recognizedGesture.name}
+          </span>
+        )}
+      </div>
+
+      {/* Debug toggle */}
+      <div className="flex items-center gap-2 text-[9px]">
+        <span className="text-white/50">Debug:</span>
+        <button
+          onClick={() => setShowDebug((prev) => !prev)}
+          className={`px-2 py-1 rounded ${showDebug ? "bg-saffron-500/20 text-saffron-400 border border-saffron-500/30" : "bg-white/5 text-white/40 border border-white/10"}`}
+        >
+          {showDebug ? "ON" : "OFF"}
+        </button>
       </div>
 
       {error && (
@@ -162,25 +149,25 @@ export default function RecognitionPanel({
         </div>
       )}
 
-      {recognizedGesture.name && (
-        <div className="flex justify-center mb-2">
-          <span className="px-3 py-1.5 rounded-full bg-saffron-500 text-white text-xs font-bold uppercase tracking-wider shadow-lg shadow-saffron-500/30 animate-pulse">
-            {recognizedGesture.name}
-          </span>
-        </div>
-      )}
-
-      <OutputPanel sentence={sentence} signs={rawSigns} onClear={clearSentence} isGenerating={isGenerating} />
-
-      <DebugPanel
-        hands={hands}
-        gesture={recognizedGesture.name}
-        confidence={recognizedGesture.confidence}
-        minDist={recognizedGesture.minDist}
-        allDistances={recognizedGesture.allDistances}
-        fingerConfidence={recognizedGesture.fingerConfidence}
-        fingerGesture={recognizedGesture.fingerGesture}
+      <OutputPanel
+        sentence={sentence}
+        signs={rawSigns}
+        onClear={clearSentence}
+        onConvert={handleConvert}
+        isGenerating={isGenerating}
       />
+
+      {showDebug && (
+        <DebugPanel
+          hands={hands}
+          gesture={recognizedGesture.name}
+          confidence={recognizedGesture.confidence}
+          minDist={recognizedGesture.minDist}
+          allDistances={recognizedGesture.allDistances}
+          fingerConfidence={recognizedGesture.fingerConfidence}
+          fingerGesture={recognizedGesture.fingerGesture}
+        />
+      )}
     </div>
   );
 }

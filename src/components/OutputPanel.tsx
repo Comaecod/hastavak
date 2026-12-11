@@ -31,11 +31,13 @@ export default function OutputPanel({
   sentence,
   signs,
   onClear,
+  onConvert,
   isGenerating = false,
 }: {
   sentence: string;
   signs: string[];
   onClear: () => void;
+  onConvert: () => void;
   isGenerating?: boolean;
 }) {
   const [thinkingMessage, setThinkingMessage] = useState<string>(getRandomMessage());
@@ -61,7 +63,7 @@ export default function OutputPanel({
             {signs.length} sign{signs.length !== 1 ? "s" : ""}
           </span>
         </div>
-        {sentence && !isGenerating && (
+        {!isGenerating && (
           <button
             onClick={onClear}
             className="btn-ghost text-[11px] md:text-xs"
@@ -121,7 +123,7 @@ export default function OutputPanel({
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 strokeWidth={2}
-                d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
+                d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 002 2z"
               />
             </svg>
           </button>
@@ -142,6 +144,16 @@ export default function OutputPanel({
           {isGenerating ? "Ollama thinking…" : "Gesture → Text"}
         </span>
       </div>
+
+      {/* Convert button */}
+      {signs.length > 0 && !isGenerating && (
+        <button
+          onClick={onConvert}
+          className="mt-4 w-full py-3 rounded-xl bg-saffron-500 text-white font-semibold text-sm shadow-lg shadow-saffron-500/30 hover:bg-saffron-400 disabled:opacity-50 disabled:pointer-events-none transition"
+        >
+          Convert to Sentence
+        </button>
+      )}
     </section>
   );
 }

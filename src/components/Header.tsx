@@ -1,5 +1,5 @@
 ﻿import { useState } from "react";
-import { Link } from "react-router-dom";
+import { NavLink } from "react-router-dom";
 
 export default function Header() {
   const [logoFailed, setLogoFailed] = useState(false);
@@ -12,9 +12,9 @@ export default function Header() {
           <div className="flex items-center gap-3">
             {!logoFailed ? (
               <img
-                src="/hastavak-logo.svg"
+                src="/hastavak_logo.png"
                 alt="HASTAVAK logo"
-                className="w-10 h-10"
+                className="w-10 h-10 rounded-full border border-saffron-500/30 object-cover"
                 onError={() => setLogoFailed(true)}
               />
             ) : (
@@ -34,18 +34,30 @@ export default function Header() {
 
           {/* Right: Navigation */}
           <div className="flex flex-wrap items-center gap-2 md:gap-4">
-            <Link
+            <NavLink
               to="/"
-              className="px-4 py-2 rounded-xl text-sm font-medium transition bg-saffron-500 text-white shadow-lg shadow-saffron-500/30"
+              className={({ isActive }) =>
+                `px-4 py-2 rounded-xl text-sm font-medium transition ${
+                  isActive
+                    ? "bg-saffron-500 text-white shadow-lg shadow-saffron-500/30"
+                    : "bg-white/5 border border-white/10 text-white/60 hover:bg-white/10 hover:text-white"
+                }`
+              }
             >
               Recognition
-            </Link>
-            <Link
+            </NavLink>
+            <NavLink
               to="/train"
-              className="px-4 py-2 rounded-xl text-sm font-medium transition bg-white/5 border border-white/10 text-white/60 hover:bg-white/10 hover:text-white"
+              className={({ isActive }) =>
+                `px-4 py-2 rounded-xl text-sm font-medium transition ${
+                  isActive
+                    ? "bg-saffron-500 text-white shadow-lg shadow-saffron-500/30"
+                    : "bg-white/5 border border-white/10 text-white/60 hover:bg-white/10 hover:text-white"
+                }`
+              }
             >
               Train Gestures
-            </Link>
+            </NavLink>
           </div>
         </div>
       </div>

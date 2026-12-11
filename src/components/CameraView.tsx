@@ -118,7 +118,7 @@ export default function CameraView({
 
   return (
     <div
-      className="relative w-full min-h-[400px] md:min-h-[500px] max-h-[75vh] bg-black rounded-2xl overflow-hidden shadow-xl border border-white/10"
+      className="relative w-[812px] h-[609px] bg-black rounded-2xl overflow-hidden shadow-xl border border-white/10"
       style={{ display: "flex", alignItems: "center", justifyContent: "center" }}
     >
       <video

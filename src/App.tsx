@@ -1,4 +1,12 @@
-﻿import { BrowserRouter, Routes, Route } from "react-router-dom";
+﻿/**
+ * HASTAVAK - Root Component
+ * ============================================================================
+ * Application entry point. Sets up React Router and shares camera state
+ * across both Recognition and Training pages.
+ */
+
+import { useState } from "react";
+import { BrowserRouter, Routes, Route } from "react-router-dom";
 import Header from "./components/Header";
 import CameraView from "./components/CameraView";
 import { useCamera } from "./hooks/useCamera";
@@ -7,6 +15,9 @@ import TrainingPanel from "./pages/TrainingPanel";
 
 export default function App() {
   const { videoRef, isActive, error, hands, start, stop } = useCamera();
+
+  // Shared debug toggle state across both Recognition and Training pages
+  const [showDebug, setShowDebug] = useState(false);
 
   return (
     <BrowserRouter>
@@ -33,8 +44,30 @@ export default function App() {
             {/* Controls: 1/3 */}
             <div className="md:col-span-1 flex flex-col gap-4">
               <Routes>
-                <Route path="/" element={<RecognitionPanel hands={hands} isActive={isActive} error={error} />} />
-                <Route path="/train" element={<TrainingPanel hands={hands} isActive={isActive} error={error} />} />
+                <Route
+                  path="/"
+                  element={
+                    <RecognitionPanel
+                      hands={hands}
+                      isActive={isActive}
+                      error={error}
+                      showDebug={showDebug}
+                      setShowDebug={setShowDebug}
+                    />
+                  }
+                />
+                <Route
+                  path="/train"
+                  element={
+                    <TrainingPanel
+                      hands={hands}
+                      isActive={isActive}
+                      error={error}
+                      showDebug={showDebug}
+                      setShowDebug={setShowDebug}
+                    />
+                  }
+                />
               </Routes>
             </div>
           </div>

@@ -1,5 +1,19 @@
+/**
+ * HASTAVAK - Camera Hook
+ * ============================================================================
+ * Manages the webcam stream and MediaPipe Hand Landmarker detection.
+ * Provides:
+ *   - videoRef: Ref to the <video> element
+ *   - isActive: Whether the camera is running
+ *   * error: Any camera error message
+ *   - hands: Array of detected hands (21 landmarks each)
+ *   - start(): Open camera and initialize MediaPipe
+ *   - stop(): Stop camera and release resources
+ */
+
 import { useState, useRef, useCallback, useEffect } from "react";
 import { landmarkerService } from "../services/landmarker";
+import { config } from "../config/config";
 import type { DetectedHand } from "../types";
 
 export function useCamera() {
@@ -11,14 +25,15 @@ export function useCamera() {
   const rafRef = useRef<number | null>(null);
   const lastDetectRef = useRef(0);
 
+  /** Start camera: request stream, init MediaPipe, begin detection loop. */
   const start = useCallback(async () => {
     setError(null);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: "user",
-          width: { ideal: 640 },
-          height: { ideal: 480 },
+          width: { ideal: config.CAMERA_WIDTH },
+          height: { ideal: config.CAMERA_HEIGHT },
         },
       });
       streamRef.current = stream;
@@ -36,6 +51,7 @@ export function useCamera() {
     }
   }, []);
 
+  /** Stop camera: release stream, pause video, reset state. */
   const stop = useCallback(() => {
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
@@ -54,11 +70,12 @@ export function useCamera() {
     setIsActive(false);
   }, []);
 
+  /** Detection loop: runs MediaPipe detection every DETECTION_INTERVAL_MS. */
   const loop = useCallback((now: number) => {
     if (!isActive) return;
     const video = videoRef.current;
     if (!video) return;
-    if (now - lastDetectRef.current >= 100) {
+    if (now - lastDetectRef.current >= config.DETECTION_INTERVAL_MS) {
       lastDetectRef.current = now;
       try {
         const detected = landmarkerService.detect(video, now);

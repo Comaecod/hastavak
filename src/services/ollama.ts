@@ -77,7 +77,7 @@ Sentence:`;
       const data = (await res.json()) as { response?: string; thinking?: string };
       let rawResponse = (data.response || "").trim();
 
-      // Try to parse JSON from the model response
+      // Try to extract sentence from JSON response
       let parsedSentence: string | null = null;
 
       // Attempt 1: Direct JSON parse
@@ -87,12 +87,21 @@ Sentence:`;
           parsedSentence = parsed.sentence.trim();
         }
       } catch {
-        // Not pure JSON, try to extract JSON object from within text
+        // Not pure JSON, continue to extraction attempts
       }
 
-      // Attempt 2: Extract JSON object from within text (in case model adds wrapping text)
+      // Attempt 2: Extract just the sentence value using regex
+      // Matches: "sentence": "some text" or "sentence":"some text"
       if (!parsedSentence) {
-        const jsonMatch = rawResponse.match(/\{[\s\S]*?"sentence"[\s\S]*?\}/);
+        const sentenceMatch = rawResponse.match(/"sentence"\s*:\s*"([^"]*(?:\\.[^"]*)*)"/);
+        if (sentenceMatch && sentenceMatch[1]) {
+          parsedSentence = sentenceMatch[1].replace(/\\n/g, " ").replace(/\\"/g, '"').trim();
+        }
+      }
+
+      // Attempt 3: Extract JSON object from within text
+      if (!parsedSentence) {
+        const jsonMatch = rawResponse.match(/\{[\s\S]*?\}/);
         if (jsonMatch) {
           try {
             const parsed = JSON.parse(jsonMatch[0]);
@@ -105,7 +114,7 @@ Sentence:`;
         }
       }
 
-      // Attempt 3: Fallback - clean the raw response as plain text
+      // Attempt 4: Fallback - clean the raw response as plain text
       if (!parsedSentence) {
         parsedSentence = this.cleanRawResponse(rawResponse);
       }
@@ -131,6 +140,12 @@ Sentence:`;
     // Strip think tags
     s = s.replace(/\[\s\S\]*?<\/think>/gi, "").trim();
     s = s.replace(/<\/?think>/gi, "").trim();
+
+    // If text looks like JSON, try to extract just the sentence value
+    const jsonSentenceMatch = s.match(/"sentence"\s*:\s*"([^"]*)/);
+    if (jsonSentenceMatch && jsonSentenceMatch[1]) {
+      return jsonSentenceMatch[1].replace(/\\n/g, " ").replace(/\\"/g, '"').trim();
+    }
 
     // If too long, it's likely thinking text - take the last short sentence
     if (s.length > 100) {

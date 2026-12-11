@@ -124,6 +124,12 @@ export function getAllGestureDistances(
   return results.sort((a, b) => b.confidence - a.confidence);
 }
 
+export type MatchResult = {
+  gestureName: string;
+  confidence: number;
+  minDist: number;
+};
+
 export type FingerState = {
   extended: boolean;
   direction: "left" | "right" | "up" | "down";

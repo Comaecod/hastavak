@@ -1,5 +1,26 @@
-import { useState, useCallback, useRef, useEffect } from "react";
+/**
+ * HASTAVAK - Training Page
+ * ============================================================================
+ * Train the app to recognize new ISL gestures. Record hand samples for each
+ * gesture name; the app learns to recognize them by comparing future detections
+ * against saved samples.
+ *
+ * Flow:
+ *   1. Enter a gesture name (e.g. "HELLO", "GOOD", "A")
+ *   2. Set how many samples to collect (default 20)
+ *   3. Click "Auto Capture" - a 2-second countdown gives you time to pose
+ *   4. The app captures samples every 500ms while you hold the gesture
+ *   5. Repeat for each gesture you want to recognize
+ */
+
+import React, { useState, useCallback, useRef, useEffect } from "react";
 import { trainingService } from "../services/training";
+import {
+  matchGesture,
+  matchGestureByFingers,
+  getAllGestureDistances,
+} from "../services/matcher";
+import { config } from "../config/config";
 import type { DetectedHand } from "../types";
 import DebugPanel from "../components/DebugPanel";
 
@@ -7,26 +28,41 @@ interface TrainingPanelProps {
   hands: DetectedHand[];
   isActive: boolean;
   error: string | null;
+  showDebug: boolean;
+  setShowDebug: React.Dispatch<React.SetStateAction<boolean>>;
 }
 
 export default function TrainingPanel({
   hands,
   isActive,
   error,
+  showDebug,
+  setShowDebug,
 }: TrainingPanelProps) {
+  // ── State ──
   const [gestureName, setGestureName] = useState("");
-  const [targetCount, setTargetCount] = useState(20);
+  const [targetCount, setTargetCount] = useState<number>(config.DEFAULT_SAMPLE_COUNT);
   const [capturedGesture, setCapturedGesture] = useState<string | null>(null);
   const [isAutoCapturing, setIsAutoCapturing] = useState(false);
   const [countdown, setCountdown] = useState(0);
   const [gestures, setGestures] = useState(() => trainingService.getGestures());
+  const [detectedGesture, setDetectedGesture] = useState<{
+    name: string | null;
+    confidence: number;
+    minDist: number;
+    allDistances: Array<{ gestureName: string; confidence: number; minDist: number }>;
+    fingerConfidence: number;
+    fingerGesture: string | null;
+  }>({ name: null, confidence: 0, minDist: 0, allDistances: [], fingerConfidence: 0, fingerGesture: null });
 
   const handsRef = useRef(hands);
   handsRef.current = hands;
 
   const captureIntervalRef = useRef<number | null>(null);
   const countdownRef = useRef<number | null>(null);
+  const detectRef = useRef<number | null>(null);
 
+  // ── Cleanup on unmount ──
   useEffect(() => {
     return () => {
       if (captureIntervalRef.current !== null) {
@@ -37,6 +73,10 @@ export default function TrainingPanel({
         clearInterval(countdownRef.current);
         countdownRef.current = null;
       }
+      if (detectRef.current !== null) {
+        cancelAnimationFrame(detectRef.current);
+        detectRef.current = null;
+      }
     };
   }, []);
 
@@ -44,9 +84,10 @@ export default function TrainingPanel({
     gestureName.trim()
   ).length;
 
+  // ── Start auto-capture ──
   const startAutoCapture = useCallback(() => {
     if (!gestureName.trim() || !isActive) return;
-    setCountdown(2);
+    setCountdown(config.AUTO_CAPTURE_COUNTDOWN_SECONDS);
     setIsAutoCapturing(true);
   }, [gestureName, isActive]);
 
@@ -63,7 +104,7 @@ export default function TrainingPanel({
     }
   }, []);
 
-  // Countdown timer (2 seconds) before capture starts
+  // ── Countdown timer (2 seconds) before capture starts ──
   useEffect(() => {
     if (countdown <= 0) return;
 
@@ -71,12 +112,10 @@ export default function TrainingPanel({
       setCountdown((prev) => {
         const next = prev - 1;
         if (next <= 0) {
-          // Countdown finished - check if hand is visible before starting capture
           const hand =
             handsRef.current.find((h) => h.handedness === "Right") ||
             handsRef.current[0];
           if (!hand) {
-            // No hand visible - abort
             stopAutoCapture();
           }
           return 0;
@@ -93,7 +132,7 @@ export default function TrainingPanel({
     };
   }, [countdown, stopAutoCapture]);
 
-  // Auto-capture loop: 2 samples per second (every 500ms)
+  // ── Auto-capture loop: 2 samples per second ──
   useEffect(() => {
     if (!isAutoCapturing || countdown > 0) return;
 
@@ -102,7 +141,6 @@ export default function TrainingPanel({
         handsRef.current.find((h) => h.handedness === "Right") ||
         handsRef.current[0];
       if (!hand) {
-        // No hand visible during capture - stop automatically
         stopAutoCapture();
         return;
       }
@@ -116,7 +154,7 @@ export default function TrainingPanel({
         setCapturedGesture(gestureName.trim());
         setTimeout(() => setCapturedGesture(null), 1500);
       }
-    }, 500);
+    }, config.AUTO_CAPTURE_INTERVAL_MS);
 
     return () => {
       if (captureIntervalRef.current !== null) {
@@ -125,6 +163,61 @@ export default function TrainingPanel({
       }
     };
   }, [isAutoCapturing, countdown, gestureName, targetCount, stopAutoCapture]);
+
+  // ── Detection loop for DebugPanel - runs whenever camera is active ──
+  useEffect(() => {
+    if (!isActive) return;
+
+    const detectLoop = () => {
+      const hand = hands.find((h) => h.handedness === "Right") || hands[0];
+
+      if (hand) {
+        const samples = trainingService.getAllSamples();
+
+        let fingerMatch: { gestureName: string; confidence: number } | null = null;
+        for (const h of hands) {
+          const fm = matchGestureByFingers(h, samples);
+          if (fm && (!fingerMatch || fm.confidence > fingerMatch.confidence)) {
+            fingerMatch = fm;
+          }
+        }
+
+        let landmarkMatch: { gestureName: string; confidence: number; minDist: number } | null = null;
+        for (const h of hands) {
+          const lm = matchGesture(h, samples);
+          if (lm && (!landmarkMatch || lm.confidence > landmarkMatch.confidence)) {
+            landmarkMatch = lm;
+          }
+        }
+
+        const useFinger = fingerMatch && fingerMatch.confidence >= config.FINGER_CONFIDENCE_THRESHOLD;
+        const best = useFinger ? fingerMatch : landmarkMatch;
+
+        const allDists = getAllGestureDistances(hand, samples);
+        setDetectedGesture({
+          name: best && best.confidence >= config.CONFIDENCE_THRESHOLD ? best.gestureName : null,
+          confidence: useFinger ? fingerMatch?.confidence ?? 0 : best?.confidence ?? 0,
+          minDist: landmarkMatch?.minDist ?? 0,
+          allDistances: allDists,
+          fingerConfidence: fingerMatch?.confidence ?? 0,
+          fingerGesture: fingerMatch?.gestureName ?? null,
+        });
+      } else {
+        setDetectedGesture({ name: null, confidence: 0, minDist: 0, allDistances: [], fingerConfidence: 0, fingerGesture: null });
+      }
+
+      detectRef.current = requestAnimationFrame(detectLoop);
+    };
+
+    detectRef.current = requestAnimationFrame(detectLoop);
+
+    return () => {
+      if (detectRef.current !== null) {
+        cancelAnimationFrame(detectRef.current);
+        detectRef.current = null;
+      }
+    };
+  }, [isActive, hands]);
 
   const deleteGesture = (name: string) => {
     trainingService.deleteGesture(name);
@@ -149,6 +242,17 @@ export default function TrainingPanel({
         <h2 className="text-sm md:text-base font-semibold text-saffron-400 uppercase tracking-wider">
           Train Gestures
         </h2>
+      </div>
+
+      {/* Debug toggle */}
+      <div className="flex items-center gap-2 text-[9px]">
+        <span className="text-white/50">Debug:</span>
+        <button
+          onClick={() => setShowDebug((prev) => !prev)}
+          className={`px-2 py-1 rounded text-[9px] ${showDebug ? "bg-saffron-500/20 text-saffron-400 border border-saffron-500/30" : "bg-white/5 text-white/40 border border-white/10"}`}
+        >
+          {showDebug ? "ON" : "OFF"}
+        </button>
       </div>
 
       <p className="text-[11px] md:text-xs text-white/50">
@@ -181,7 +285,7 @@ export default function TrainingPanel({
               value={targetCount}
               onChange={(e) => setTargetCount(Math.max(1, parseInt(e.target.value) || 1))}
               min="1"
-              max="100"
+              max={config.MAX_SAMPLE_COUNT}
               className="w-full bg-white/5 border border-white/10 rounded-xl px-2 py-2 text-white text-sm focus:ring-2 focus:ring-saffron-500 outline-none text-center"
             />
           </div>
@@ -204,7 +308,6 @@ export default function TrainingPanel({
               onClick={startAutoCapture}
               disabled={
                 !isActive ||
-                hands.length === 0 ||
                 !gestureName.trim() ||
                 currentGestureCount >= targetCount
               }
@@ -290,7 +393,17 @@ export default function TrainingPanel({
         </button>
       </section>
 
-      <DebugPanel hands={hands} gesture={null} confidence={0} />
+      {showDebug && (
+        <DebugPanel
+          hands={hands}
+          gesture={detectedGesture.name}
+          confidence={detectedGesture.confidence}
+          minDist={detectedGesture.minDist}
+          allDistances={detectedGesture.allDistances}
+          fingerConfidence={detectedGesture.fingerConfidence}
+          fingerGesture={detectedGesture.fingerGesture}
+        />
+      )}
     </div>
   );
 }
