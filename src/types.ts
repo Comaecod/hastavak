@@ -25,12 +25,14 @@ export interface TrainingSample {
   handedness: "Left" | "Right";
   fingerStates: Record<string, { extended: boolean; direction: string }>;
   createdAt: number;
+  description: string; // User description of how to perform this gesture
 }
 
-/** Aggregated info about a trained gesture (name + sample count). */
+/** Aggregated info about a trained gesture (name + sample count + description). */
 export interface TrainedGesture {
   name: string;
   sampleCount: number;
+  description: string;
 }
 
 /** Result of matching a detected hand against trained samples. */

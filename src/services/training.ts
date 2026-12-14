@@ -31,7 +31,8 @@ export class TrainingService {
   /** Add a new training sample from detected hand landmarks. */
   addSample(
     gestureName: string,
-    hand: DetectedHand
+    hand: DetectedHand,
+    description: string = ""
   ): TrainingSample {
     this.load();
     const sample: TrainingSample = {
@@ -41,6 +42,7 @@ export class TrainingService {
       handedness: hand.handedness,
       fingerStates: getFingerStates(hand),
       createdAt: Date.now(),
+      description,
     };
     this.samples.push(sample);
     this.save();
@@ -53,17 +55,52 @@ export class TrainingService {
     return this.samples.filter((s) => s.gestureName === gestureName);
   }
 
-  /** Get all unique gesture names with sample counts. */
+  /** Get all unique gesture names with sample counts and descriptions. */
   getGestures(): TrainedGesture[] {
     this.load();
-    const counts = new Map<string, number>();
+    const gestureMap = new Map<string, { count: number; description: string }>();
     for (const s of this.samples) {
-      counts.set(s.gestureName, (counts.get(s.gestureName) || 0) + 1);
+      const existing = gestureMap.get(s.gestureName);
+      if (existing) {
+        existing.count++;
+        // Keep the first non-empty description
+        if (!existing.description && s.description) {
+          existing.description = s.description;
+        }
+      } else {
+        gestureMap.set(s.gestureName, {
+          count: 1,
+          description: s.description || "",
+        });
+      }
     }
-    return Array.from(counts.entries()).map(([name, sampleCount]) => ({
+    return Array.from(gestureMap.entries()).map(([name, data]) => ({
       name,
-      sampleCount,
+      sampleCount: data.count,
+      description: data.description,
     }));
+  }
+
+  /** Update the description for a gesture. */
+  updateGestureDescription(gestureName: string, description: string): void {
+    this.load();
+    for (const s of this.samples) {
+      if (s.gestureName === gestureName) {
+        s.description = description;
+      }
+    }
+    this.save();
+  }
+
+  /** Rename a gesture across all its samples. */
+  renameGesture(oldName: string, newName: string): void {
+    this.load();
+    for (const s of this.samples) {
+      if (s.gestureName === oldName) {
+        s.gestureName = newName;
+      }
+    }
+    this.save();
   }
 
   /** Delete a single sample. */

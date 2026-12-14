@@ -1,4 +1,10 @@
-﻿import { useState } from "react";
+﻿/**
+ * HASTAVAK - Header Component
+ * ============================================================================
+ * Displays the HASTAVAK logo, name, Devanagari text, and navigation links.
+ */
+
+import { useState } from "react";
 import { NavLink } from "react-router-dom";
 
 export default function Header() {
@@ -56,7 +62,19 @@ export default function Header() {
                 }`
               }
             >
-              Train Gestures
+              Train
+            </NavLink>
+            <NavLink
+              to="/gestures"
+              className={({ isActive }) =>
+                `px-4 py-2 rounded-xl text-sm font-medium transition ${
+                  isActive
+                    ? "bg-saffron-500 text-white shadow-lg shadow-saffron-500/30"
+                    : "bg-white/5 border border-white/10 text-white/60 hover:bg-white/10 hover:text-white"
+                }`
+              }
+            >
+              Gestures
             </NavLink>
           </div>
         </div>
